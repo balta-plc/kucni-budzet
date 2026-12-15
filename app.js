@@ -4,6 +4,10 @@
 // Prazno = dugme se ne prikazuje. U Google Play verziji se nikad ne prikazuje (pravila Playa).
 const DONATE_URL = "";
 
+// Povratne informacije: greške i prijedlozi idu u GitHub Issues ovog repozitorija (besplatno).
+const APP_VER = "1.1";
+const ISSUES = "https://github.com/balta-plc/kucni-budzet/issues/new";
+
 const PDFW = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
 const LINK = location.origin + location.pathname;
 const IS_TWA = (() => { try { if (document.referrer.indexOf("android-app://") === 0) sessionStorage.setItem("twa", "1"); return sessionStorage.getItem("twa") === "1"; } catch (e) { return false; } })();
@@ -32,7 +36,8 @@ let TX = Array.isArray(L.tx) ? L.tx : [];
 let view = "p", ym = curYM(), F = "", sh = null, SY = "";
 let LANG = LANGS[st.lang] ? st.lang : detLang();
 const CUR = () => st.cur || "EUR";
-const saveL = () => { try { localStorage.setItem("budzet1", JSON.stringify({ st: st, tx: TX })); } catch (e) { SY = T("saveFail"); } };
+let TXV = 0; // raste sa svakom promjenom, da uvoz zna kad treba ponovo pročitati ranije troškove
+const saveL = () => { TXV++; try { localStorage.setItem("budzet1", JSON.stringify({ st: st, tx: TX })); } catch (e) { SY = T("saveFail"); } };
 const saveSt = saveL;
 
 // Neki telefoni i Android WebView nemaju podatke za bosanski (pokažu "M12" i "1,234.50"),
@@ -183,6 +188,14 @@ function drawApp() {
 // listovi
 function qrSvg() { try { if (!window.qrcode) return ""; const q = qrcode(0, "M"); q.addData(LINK); q.make(); return q.createSvgTag({ cellSize: 6, margin: 2, scalable: true }); } catch (e) { return ""; } }
 function openQR() { sh = { k: "qr" }; drawSh(); }
+// Gotov obrazac za prijavu: verzija, jezik i uređaj se upišu sami, bez iznosa i bez podataka iz izvoda.
+function fbLink(k) {
+  const ua = navigator.userAgent, dev = /iPhone|iPad/.test(ua) ? "iOS" : /Android/.test(ua) ? "Android" : /Windows/.test(ua) ? "Windows" : /Mac/.test(ua) ? "macOS" : "other";
+  const br = /CriOS|Chrome/.test(ua) ? "Chrome" : /FxiOS|Firefox/.test(ua) ? "Firefox" : /Safari/.test(ua) ? "Safari" : "other";
+  const info = "\n\n---\nApp " + APP_VER + (IS_TWA ? " (Play)" : " (web)") + " · " + LANG + " · " + CUR() + " · " + dev + " · " + br + " · " + innerWidth + "×" + innerHeight;
+  const body = k === "bug" ? T("fbBugBody") : T("fbIdeaBody");
+  return ISSUES + "?labels=" + (k === "bug" ? "bug" : "enhancement") + "&title=" + encodeURIComponent(k === "bug" ? T("fbBugT") : T("fbIdeaT")) + "&body=" + encodeURIComponent(body + info);
+}
 function qrV() { const q = qrSvg(); return "<h2>" + T("onPhone") + '</h2><p class="sm">' + T("qrHint") + '</p><div class="qrw">' + (q || '<span class="sm mu">' + T("qrLoading") + "</span>") + '</div><p class="sm">' + T("qrInstall") + '</p><button class="sb" onclick="cl()">' + T("close") + "</button>"; }
 function grab() { if (!sh) return; const n = $("fn"), d = $("fd"); if (n) sh.n = n.value; if (d) sh.dt = d.value; }
 function amtS() { const v = sh.kp || "0"; const [a, b] = v.split(","); return NI.format(+(a || "0")) + (b !== undefined ? DEC + b : "") + " " + CSYM; }
@@ -205,6 +218,7 @@ function setV() {
     (n ? '<button class="sb red" onclick="wipe(this)">' + T("wipeM", { m: ymL(ym), n: n }) + "</button>" : "") +
     '<div class="lab">' + T("moreSec") + '</div><button class="sb" onclick="openQR()">' + T("onPhone") + "</button>" +
     (DONATE_URL && !IS_TWA ? '<a class="sb" href="' + esc(DONATE_URL) + '" target="_blank" rel="noopener">' + T("donate") + "</a>" : "") +
+    '<div class="lab">' + T("fbSec") + '</div><a class="sb" href="' + esc(fbLink("bug")) + '" target="_blank" rel="noopener">' + T("fbBug") + '</a><a class="sb" href="' + esc(fbLink("idea")) + '" target="_blank" rel="noopener">' + T("fbIdea") + '</a><p class="sm mu">' + T("fbHint") + "</p>" +
     '<a class="sb" href="privacy.html" target="_blank" rel="noopener">' + T("privacy") + '</a><p class="sm mu" style="margin-top:14px">' + T("privNote") + "</p>";
 }
 function drawSh() {
@@ -233,8 +247,18 @@ function svEd() {
   grab(); const a = parseFloat((sh.kp || "0").replace(",", "."));
   if (!(a > 0)) { const e = $("amt"); if (e) { e.style.color = "var(--red)"; setTimeout(() => { e.style.color = ""; }, 600); } return; }
   if (!/^\d{4}-\d{2}-\d{2}$/.test(sh.dt || "")) sh.dt = today();
-  const nn = (sh.n || "").trim(), mk = window.mkey ? mkey(nn) : ""; if (mk && guess(nn) !== sh.c) { st = Object.assign({}, st, { rules: Object.assign({}, st.rules || {}, { [mk]: sh.c }) }); saveSt(); }
-  upsert({ id: sh.id || nid(), a: a, c: sh.c, n: nn, dt: sh.dt, ts: sh.ts || Date.now() }); ym = sh.dt.slice(0, 7); sh = null; drawSh(); drawApp();
+  const nn = (sh.n || "").trim(), c = sh.c, id = sh.id || nid(), old = sh.id ? TX.find(t => t.id === sh.id) : null;
+  // ako si sam izabrao kategoriju, aplikacija je pamti za taj naziv (i za sve buduće uvoze)
+  const chose = nn && window.learn && (old ? old.c !== c : guess(nn) !== c);
+  if (chose) learn(nn, c);
+  upsert({ id: id, a: a, c: c, n: nn, dt: sh.dt, ts: sh.ts || Date.now() });
+  // isti trošak koji je ranije završio u "Ostalo" odmah prebaci u novu kategoriju
+  if (chose && c !== "ostalo") {
+    const e = exKey(nn), m = mkey(nn); let k = 0;
+    TX.forEach(t => { if (t.id === id || t.c !== "ostalo" || !t.n) return; if ((e && exKey(t.n) === e) || (m && mkey(t.n) === m)) { t.c = c; k++; } });
+    if (k) { saveL(); SY = T("alsoN", { n: k, c: cn(cat(c)) }); }
+  }
+  ym = sh.dt.slice(0, 7); sh = null; drawSh(); drawApp();
 }
 function rmEd() { if (!sh.sure) { grab(); sh.sure = 1; drawSh(); return; } remove(sh.id); sh = null; drawSh(); drawApp(); }
 function sb(v) { st = Object.assign({}, st, { budget: Math.max(0, +v || 0) }); saveSt(); drawApp(); }

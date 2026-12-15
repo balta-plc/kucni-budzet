@@ -39,12 +39,32 @@ const MCC = [["hrana", [5411, 5422, 5441, 5451, 5462, 5499]], ["gorivo", [5541, 
 function mccCat(n) { const m = String(n || "").match(/\bmcc[\s:=#-]*(\d{4})\b/i); if (!m) return ""; const c = +m[1]; if (c >= 3000 && c <= 3999) return "izlasci"; const x = MCC.find(x => x[1].includes(c)); return x ? x[0] : ""; }
 const NC = [{ id: "kupovina", e: "🛍️", l: 0 }, { id: "pretplate", e: "📺", l: 0 }];
 function addCats() { const m = NC.filter(c => !st.cats.some(x => x.id === c.id)); if (!m.length) return; st = Object.assign({}, st, { cats: st.cats.filter(x => x.id !== "ostalo").concat(m, st.cats.filter(x => x.id === "ostalo")) }); saveSt(); }
-function guess(n, ov) {
-  const w = " " + words(n).join(" ") + " ", R = Object.assign({}, st.rules || {}, ov || {}), k = Object.keys(R).sort((a, b) => b.length - a.length).find(k => w.includes(" " + k + " ")); let id = k ? R[k] : "";
-  if (!id) id = mccCat(n);
-  if (!id) { const f = " " + nrm(n).replace(/(apple|google) pay/g, " ") + " ", x = KW.find(x => x[1].test(f)); id = x ? x[0] : "ostalo"; }
-  return st.cats.some(c => c.id === id) ? id : "ostalo";
+// Učenje kategorija. Redoslijed:
+// 1. tvoje izmjene u ovom uvozu i zapamćena pravila (tačan naziv, pa ključna riječ)
+// 2. raniji troškovi s istim nazivom ili ključnom riječi (zadnji koji nije "Ostalo")
+// 3. MCC kod  4. rječnik trgovaca  5. Ostalo
+const exKey = n => { const k = nrm(nice(n)).replace(/[^a-z0-9&]+/g, " ").trim(); return k ? "=" + k : ""; };
+let HIX = { v: -1 };
+function hist() {
+  if (HIX.v === TXV) return HIX;
+  const ex = {}, km = {};
+  TX.slice().sort((a, b) => (a.ts || 0) - (b.ts || 0)).forEach(t => { if (!t.c || t.c === "ostalo" || !t.n) return; const e = exKey(t.n), m = mkey(t.n); if (e) ex[e] = t.c; if (m) km[m] = t.c; });
+  HIX = { v: TXV, ex: ex, km: km }; return HIX;
 }
+function byWord(map, w) { const k = Object.keys(map).filter(k => k[0] !== "=").sort((a, b) => b.length - a.length).find(k => w.includes(" " + k + " ")); return k ? map[k] : ""; }
+function guessSrc(n, ov, extra) {
+  const ok = id => id && st.cats.some(c => c.id === id) ? id : "";
+  const e = exKey(n), w = " " + words(n + " " + (extra || "")).join(" ") + " ", R = Object.assign({}, st.rules || {}, ov || {}), H = hist();
+  let id;
+  if (id = ok(e && R[e]) || ok(byWord(R, w))) return [id, "rule"];
+  if (id = ok(e && H.ex[e]) || ok(byWord(H.km, w))) return [id, "hist"];
+  if (id = ok(mccCat(n + " " + (extra || "")))) return [id, "mcc"];
+  const f = " " + nrm(n + " " + (extra || "")).replace(/(apple|google) pay/g, " ") + " ", x = KW.find(x => x[1].test(f));
+  return [ok(x && x[0]) || "ostalo", "kw"];
+}
+function guess(n, ov, extra) { return guessSrc(n, ov, extra)[0]; }
+// zapamti izbor: tačan naziv + ključna riječ
+function learn(n, c) { const e = exKey(n), m = mkey(n), r = Object.assign({}, st.rules || {}); if (e) r[e] = c; if (m) r[m] = c; st = Object.assign({}, st, { rules: r }); }
 // rep koji banka dopisuje svakom opisu (ime i adresa vlasnika računa) se uklanja
 function comTail(ns) {
   const c = {}; ns.forEach(n => { const w = String(n || "").trim().split(/\s+/); for (let k = 3; k <= Math.min(10, w.length); k++) { const t = w.slice(-k).join(" "); c[t] = (c[t] || 0) + 1; } });
@@ -228,7 +248,8 @@ function impRows() {
   return src.map((r, k) => {
     const n = nice(cutT(r.n, I.tl)), L = ex[r.dt + "|" + r.a.toFixed(2)] || []; let dup = false, fix = null;
     if (L.length) { const o = L.shift(); if (!hasL(o.n) && hasL(n)) fix = o.id; else dup = true; }
-    return { k: k, dt: r.dt, n: n, a: r.a, s: r.s, dup: dup, fix: fix, c: I.cc[k] || guess(r.n + " " + n, I.ov), on: k in I.on ? I.on[k] : fix ? true : r.s <= 0 && !dup };
+    const g = guessSrc(n, I.ov, r.n);
+    return { k: k, dt: r.dt, n: n, a: r.a, s: r.s, dup: dup, fix: fix, c: I.cc[k] || g[0], src: I.cc[k] ? "rule" : g[1], on: k in I.on ? I.on[k] : fix ? true : r.s <= 0 && !dup };
   });
 }
 function impV() {
@@ -240,16 +261,19 @@ function impV() {
     h += '<p class="sm">' + T("impRows", { n: I.rows.length }) + '</p><div class="lab">' + T("colDate") + '</div><select class="in" onchange="ic(\'di\',+this.value)">' + opt(I.di) + '</select><div class="lab">' + T("colAmount") + '</div><select class="in" onchange="ic(\'ai\',+this.value)">' + opt(I.ai) + '</select><div class="lab">' + T("colDesc") + '</div><select class="in" onchange="ic(\'ni\',+this.value)">' + opt(I.ni) + "</select>" +
       (I.ci < 0 ? '<label class="lim" style="margin-top:10px"><input type="checkbox" ' + (I.neg ? "checked" : "") + ' onchange="ic(\'neg\',this.checked)" style="width:22px;height:22px;accent-color:#000"><span style="flex:1">' + T("negExp") + "</span></label>" : "");
   }
-  h += '<div class="lab">' + T("toImport", { n: on.length, t: fk(sum(on)) }) + '</div><div class="ilist">' + (r.length ? r.map(x => '<div class="ir' + (x.on ? "" : " off") + '"><input type="checkbox"' + (x.on ? " checked" : "") + ' onchange="tg(' + x.k + ',this.checked)" aria-label="' + T("importThis") + '"><div style="flex:1"><div class="it">' + esc(x.n || T("noDesc")) + '</div><div class="sm mu">' + esc(dShort(x.dt)) + (x.fix ? ", " + (x.s > 0 ? T("fixIncome") : T("fixExp")) : (x.s > 0 ? ", " + T("income") : "") + (x.dup ? ", " + T("maybeDup") : "")) + '</div><select class="cs" onchange="rc(' + x.k + ',this.value)" aria-label="' + T("category") + '">' + co(x.c) + '</select></div><b class="am' + (x.s > 0 ? " inc" : "") + '">' + (x.s > 0 ? "+" : "−") + fm(x.a) + "</b></div>").join("") : '<p class="ey">' + T("noTx") + "</p>") + "</div>";
+  h += '<div class="lab">' + T("toImport", { n: on.length, t: fk(sum(on)) }) + '</div><div class="ilist">' + (r.length ? r.map(x => '<div class="ir' + (x.on ? "" : " off") + '"><input type="checkbox"' + (x.on ? " checked" : "") + ' onchange="tg(' + x.k + ',this.checked)" aria-label="' + T("importThis") + '"><div style="flex:1"><div class="it">' + esc(x.n || T("noDesc")) + '</div><div class="sm mu">' + esc(dShort(x.dt)) + (x.fix ? ", " + (x.s > 0 ? T("fixIncome") : T("fixExp")) : (x.s > 0 ? ", " + T("income") : "") + (x.dup ? ", " + T("maybeDup") : "")) + (x.src === "rule" || x.src === "hist" ? ", " + T("learned") : "") + '</div><select class="cs" onchange="rc(' + x.k + ',this.value)" aria-label="' + T("category") + '">' + co(x.c) + '</select></div><b class="am' + (x.s > 0 ? " inc" : "") + '">' + (x.s > 0 ? "+" : "−") + fm(x.a) + "</b></div>").join("") : '<p class="ey">' + T("noTx") + "</p>") + "</div>";
   return h + '<button class="pb" onclick="doImp()"' + (on.length ? "" : " disabled") + ">" + T("importN", { n: on.length }) + '</button><button class="sb" onclick="openSet()">' + T("back") + "</button>";
 }
 function ic(f, v) { const I = sh.I; I[f] = v; I.on = {}; I.cc = {}; I.tl = undefined; drawSh(); }
 function tg(k, v) { sh.I.on[k] = v; drawSh(); }
-function rc(k, c) { const x = impRows()[k], m = x ? mkey(x.n) : ""; if (m) { sh.I.ov[m] = c; delete sh.I.cc[k]; } else sh.I.cc[k] = c; drawSh(); }
+// promjena kategorije u uvozu: važi odmah za sve iste redove u ovom uvozu i pamti se za sljedeće uvoze
+function rc(k, c) { const x = impRows()[k], m = x ? mkey(x.n) : "", e = x ? exKey(x.n) : ""; if (e) sh.I.ov[e] = c; if (m) sh.I.ov[m] = c; if (m || e) delete sh.I.cc[k]; else sh.I.cc[k] = c; drawSh(); }
 function doImp() {
   const I = sh.I, now = Date.now(), sel = impRows().filter(x => x.on), add = []; let fx = 0;
   if (Object.keys(I.ov).length) { st = Object.assign({}, st, { rules: Object.assign({}, st.rules || {}, I.ov) }); }
   sel.forEach((x, i) => { if (x.fix) { const o = TX.find(t => t.id === x.fix); if (!o) return; fx++; if (x.s > 0) TX = TX.filter(t => t.id !== o.id); else Object.assign(o, { n: x.n, c: x.c }); } else add.push({ id: nid() + i, a: x.a, c: x.c, n: x.n, dt: x.dt, ts: now + i }); });
+  // tvoje izmjene u uvozu prebace i ranije troškove istog trgovca koji su bili u "Ostalo"
+  Object.keys(I.ov).forEach(k => { const c = I.ov[k]; if (c === "ostalo") return; TX.forEach(t => { if (t.c === "ostalo" && t.n && (k[0] === "=" ? exKey(t.n) === k : mkey(t.n) === k)) { t.c = c; fx++; } }); });
   add.forEach(t => TX.push(t)); saveL();
   if (sel.length) ym = sel.map(t => t.dt).sort().pop().slice(0, 7);
   sh = null; drawSh(); SY = T("impDone", { a: add.length }) + (fx ? T("impFixed", { f: fx }) : ""); drawApp();
