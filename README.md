@@ -43,6 +43,8 @@ gradlew bundleRelease      # app/build/outputs/bundle/release/app-release.aab ->
 gradlew assembleRelease    # app/build/outputs/apk/release/app-release.apk  -> proba na telefonu
 ```
 Ključ za potpisivanje se čita iz `~/kucni-budzet-kljuc/keystore.properties` i **nikad nije u repozitoriju**.
+Prijava (Google, email) i sinhronizacija rade samo u Android aplikaciji, preko Firebasea (besplatni Spark plan, baza u EU).
+Prije builda kopiraj `google-services.json` iz Firebase konzole (ili iz `~/kucni-budzet-kljuc/`) u `android-app/android/app/`. Ni ta datoteka nije u repozitoriju.
 Prije svake nove verzije za Play povećaj `versionCode` u `android-app/android/app/build.gradle`.
 
 ## Donacije

@@ -2,8 +2,21 @@
   "appId": "io.github.baltaplc.budzet",
   "appName": "Kućni budžet",
   "webDir": "www",
-  "android": { "allowMixedContent": false, "captureInput": false, "webContentsDebuggingEnabled": false },
+  "android": {
+    "allowMixedContent": false,
+    "captureInput": false,
+    "webContentsDebuggingEnabled": false
+  },
   "plugins": {
-    "LocalNotifications": { "smallIcon": "ic_stat_budget", "iconColor": "#E30613" }
+    "LocalNotifications": {
+      "smallIcon": "ic_stat_budget",
+      "iconColor": "#E30613"
+    },
+    "FirebaseAuthentication": {
+      "skipNativeAuth": false,
+      "providers": [
+        "google.com"
+      ]
+    }
   }
 }

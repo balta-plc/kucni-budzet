@@ -7,6 +7,7 @@ const DONATE_URL = "";
 // Povratne informacije: greške i prijedlozi idu u GitHub Issues ovog repozitorija (besplatno).
 const APP_VER = "1.1";
 const ISSUES = "https://github.com/balta-plc/kucni-budzet/issues/new";
+const PLAY_URL = "https://play.google.com/store/apps/details?id=io.github.baltaplc.budzet";
 
 const PDFW = "lib/pdf.worker.min.js";
 const LINK = location.origin + location.pathname;
@@ -40,7 +41,10 @@ let view = "p", ym = curYM(), F = "", sh = null, SY = "";
 let LANG = LANGS[st.lang] ? st.lang : detLang();
 const CUR = () => st.cur || "EUR";
 let TXV = 0; // raste sa svakom promjenom, da uvoz zna kad treba ponovo pročitati ranije troškove
-const saveL = () => { TXV++; try { localStorage.setItem("budzet1", JSON.stringify({ st: st, tx: TX })); } catch (e) { SY = T("saveFail"); } pushWidget(); };
+const store = () => { TXV++; try { localStorage.setItem("budzet1", JSON.stringify({ st: st, tx: TX })); } catch (e) { SY = T("saveFail"); } pushWidget(); };
+const saveL = () => { store(); if (window.NATIVE && NATIVE.account) NATIVE.account.changed(); };
+// za sinhronizaciju (native.js): pročitaj i zamijeni podatke bez ponovnog slanja
+window.APP = { get: () => ({ st: st, tx: TX }), set: (s2, tx) => { st = s2; TX = tx; if (LANGS[st.lang]) LANG = st.lang; store(); setupFmt(); applyTheme(); drawApp(); if (sh && sh.k !== "ed" && sh.k !== "imp") drawSh(); } };
 const saveSt = saveL;
 
 // Neki telefoni i Android WebView nemaju podatke za bosanski (pokažu "M12" i "1,234.50"),
@@ -272,7 +276,7 @@ function edV() {
 }
 function setV() {
   const rules = Object.keys(st.rules || {}).length, n = inM(ym).length;
-  return "<h2>" + T("settings") + "</h2>" + (SY ? '<p class="sm">' + esc(SY) + "</p>" : "") +
+  return "<h2>" + T("settings") + "</h2>" + (SY ? '<p class="sm">' + esc(SY) + "</p>" : "") + accV() +
     '<div class="lab">' + T("langCur") + '</div><div class="two"><select class="in" onchange="setLang(this.value)" aria-label="' + T("lang") + '">' + Object.keys(LANGS).map(k => '<option value="' + k + '"' + (k === LANG ? " selected" : "") + ">" + LANGS[k] + "</option>").join("") + '</select><select class="in" onchange="setCur(this.value)" aria-label="' + T("currency") + '">' + CURS.map(k => '<option' + (k === CUR() ? " selected" : "") + ">" + k + "</option>").join("") + "</select></div>" +
     '<div class="lab">' + T("look") + '</div><div class="seg" style="margin-top:0">' + [["auto", T("thAuto")], ["light", T("thLight")], ["dark", T("thDark")]].map(x => '<button class="' + ((st.theme || "auto") === x[0] ? "on" : "") + '" onclick="setTheme(\'' + x[0] + '\')">' + x[1] + "</button>").join("") + "</div>" +
     '<div class="lab">' + T("mBudget") + " (" + esc(CSYM) + ')</div><input class="in" type="number" inputmode="decimal" min="0" step="10" value="' + (st.budget || "") + '" placeholder="' + esc(T("sumLimits", { v: fm(st.cats.reduce((a, c) => a + (+c.l || 0), 0)) })) + '" onchange="sb(this.value)" aria-label="' + T("mBudget") + '">' +
@@ -285,8 +289,39 @@ function setV() {
     (n ? '<button class="sb red" onclick="wipe(this)">' + T("wipeM", { m: ymL(ym), n: n }) + "</button>" : "") +
     '<div class="lab">' + T("moreSec") + "</div>" + (window.NATIVE ? "" : '<button class="sb" onclick="openQR()">' + T("onPhone") + "</button>") +
     (DONATE_URL && !isApp() ? '<a class="sb" href="' + esc(DONATE_URL) + '" target="_blank" rel="noopener">' + T("donate") + "</a>" : "") +
-    '<div class="lab">' + T("fbSec") + '</div><a class="sb" href="' + esc(fbLink("bug")) + '" target="_blank" rel="noopener">' + T("fbBug") + '</a><a class="sb" href="' + esc(fbLink("idea")) + '" target="_blank" rel="noopener">' + T("fbIdea") + '</a><p class="sm mu">' + T("fbHint") + "</p>" +
+    (window.NATIVE ? '<a class="sb" href="' + PLAY_URL + '" target="_blank" rel="noopener">' + T("rate") + '</a><p class="sm mu">' + T("rateHint") + "</p>"
+      : '<div class="lab">' + T("fbSec") + '</div><a class="sb" href="' + esc(fbLink("bug")) + '" target="_blank" rel="noopener">' + T("fbBug") + '</a><a class="sb" href="' + esc(fbLink("idea")) + '" target="_blank" rel="noopener">' + T("fbIdea") + '</a><p class="sm mu">' + T("fbHint") + "</p>") +
     '<a class="sb" href="' + (window.NATIVE ? WEB_URL + "privacy.html" : "privacy.html") + '" target="_blank" rel="noopener">' + T("privacy") + '</a><p class="sm mu" style="margin-top:14px">' + T("privNote") + "</p>";
+}
+// Račun (samo Google Play aplikacija): neobavezna prijava, kopija u oblaku i isti podaci na više telefona
+const ACC = () => window.NATIVE && NATIVE.account;
+function accV() {
+  const a = ACC(); if (!a) return "";
+  const u = a.user();
+  if (!u) return '<div class="lab">' + T("accSec") + '</div><p class="sm">' + T("accWhy") + '</p><button class="pb" onclick="accGoogle()">' + T("accGoogle") + '</button><button class="sb" onclick="openMail()">' + T("accEmail") + "</button>" + (sh.err ? '<p class="sm" style="color:var(--red)">' + esc(sh.err) + "</p>" : "");
+  const t = a.last() ? new Intl.DateTimeFormat(NLOC, { hour: "2-digit", minute: "2-digit" }).format(new Date(a.last())) : "";
+  return '<div class="lab">' + T("accSec") + '</div><p class="sm">' + T("accIn", { e: esc(u.email || u.displayName || "") }) + "<br>" + (a.busy() ? T("accSyncing") : a.err() ? '<span style="color:var(--red)">' + T("accSyncErr") + "</span>" : t ? T("accSynced", { t: t }) : "") + "</p>" +
+    '<div class="two"><button class="sb" onclick="accSync()">' + T("accSyncNow") + '</button><button class="sb" onclick="accOut(this)">' + T("accOut") + '</button></div><button class="sb red" onclick="accDel(this)">' + T("accDel") + '</button><p class="sm mu">' + T("accDelHint") + "</p>" + (sh.err ? '<p class="sm" style="color:var(--red)">' + esc(sh.err) + "</p>" : "");
+}
+const authErr = e => { const m = String(e && (e.code || e.message) || e); return /wrong-password|invalid-credential|user-not-found|INVALID_LOGIN/i.test(m) ? T("errLogin") : /email-already/i.test(m) ? T("errExists") : /weak-password/i.test(m) ? T("errWeak") : /invalid-email/i.test(m) ? T("errMail") : /recent-login|requires-recent/i.test(m) ? T("errRecent") : /network/i.test(m) ? T("errNet") : /cancel/i.test(m) ? "" : T("errAuth"); };
+async function accGoogle() { try { sh.err = ""; await ACC().google(); await ACC().sync(); openSet(); } catch (e) { sh.err = authErr(e); drawSh(); } }
+function accSync() { ACC().sync(); drawSh(); }
+async function accOut(b) { if (!sure(b)) return; await ACC().signOut(); openSet(); }
+async function accDel(b) { if (!sure(b)) return; try { await ACC().remove(); SY = T("accDeleted"); openSet(); } catch (e) { sh.err = authErr(e); drawSh(); } }
+function openMail() { sh = { k: "mail", e: "", err: "" }; drawSh(); }
+function mailV() {
+  return "<h2>" + T("accEmail") + '</h2><div class="lab">Email</div><input id="me" class="in" type="email" autocomplete="email" value="' + esc(sh.e || "") + '"><div class="lab">' + T("password") + '</div><input id="mp" class="in" type="password" autocomplete="current-password" minlength="6">' +
+    (sh.err ? '<p class="sm" style="color:var(--red)">' + esc(sh.err) + "</p>" : "") + (sh.ok ? '<p class="sm">' + esc(sh.ok) + "</p>" : "") +
+    '<button class="pb" onclick="mailGo(0)">' + T("signIn") + '</button><button class="sb" onclick="mailGo(1)">' + T("signUp") + '</button><button class="lk" style="margin-top:14px" onclick="mailGo(2)">' + T("forgotPw") + '</button><button class="sb" onclick="openSet()">' + T("back") + "</button>";
+}
+async function mailGo(k) {
+  const e = ($("me").value || "").trim(), p = $("mp").value || ""; sh.e = e; sh.err = ""; sh.ok = "";
+  if (!e) { sh.err = T("errMail"); drawSh(); return; }
+  try {
+    if (k === 2) { await ACC().reset(e); sh.ok = T("pwSent"); drawSh(); return; }
+    if (k === 1) await ACC().emailUp(e, p); else await ACC().emailIn(e, p);
+    await ACC().sync(); openSet();
+  } catch (x) { sh.err = authErr(x); drawSh(); }
 }
 function openRec() { sh = { k: "rec" }; drawSh(); }
 function recV() {
@@ -299,7 +334,7 @@ function recV() {
 function drawSh() {
   if (!sh) { $("ov").innerHTML = ""; return; }
   const o = document.querySelector("#ov .sh"), sc = o && o.dataset.k === sh.k ? o.scrollTop : 0;
-  $("ov").innerHTML = '<div class="bkd' + (o ? "" : " in") + '" onclick="cl()"></div><div class="sh' + (o ? "" : " in") + '" role="dialog" aria-modal="true" data-k="' + sh.k + '"><div class="hn"></div>' + ({ ed: edV, set: setV, imp: impV, qr: qrV, rec: recV, wait: () => "<h2>" + T("reading") + '</h2><p class="sm" style="padding:16px 0">' + T("readingHint") + "</p>" }[sh.k])() + "</div>";
+  $("ov").innerHTML = '<div class="bkd' + (o ? "" : " in") + '" onclick="cl()"></div><div class="sh' + (o ? "" : " in") + '" role="dialog" aria-modal="true" data-k="' + sh.k + '"><div class="hn"></div>' + ({ ed: edV, set: setV, imp: impV, qr: qrV, rec: recV, mail: mailV, wait: () => "<h2>" + T("reading") + '</h2><p class="sm" style="padding:16px 0">' + T("readingHint") + "</p>" }[sh.k])() + "</div>";
   if (sc) { const nn = document.querySelector("#ov .sh"); if (nn) nn.scrollTop = sc; }
 }
 

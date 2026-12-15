@@ -29,6 +29,76 @@
     }
   };
 
+  // ---------- Račun i sinhronizacija (Firebase, samo Google Play aplikacija) ----------
+  // Podaci: users/{uid} = postavke, users/{uid}/tx/{id} = jedan trošak.
+  // Spajanje je trosmjerno: "baza" je stanje zadnje uspješne sinhronizacije (localStorage "budzet_sync"),
+  // pa se zna šta je promijenjeno ili obrisano ovdje, a šta na drugom uređaju.
+  const FA = P("FirebaseAuthentication"), FS = P("FirebaseFirestore");
+  if (FA && FS) {
+    const KEY = "budzet_sync", h = o => JSON.stringify(o), hx = o => JSON.stringify(o, Object.keys(o).sort()), stKeep = s => { const c = Object.assign({}, s); delete c.remDis; return c; };
+    const loadB = () => { try { return JSON.parse(localStorage.getItem(KEY) || "null"); } catch (e) { return null; } };
+    const saveB = b => { try { localStorage.setItem(KEY, JSON.stringify(b)); } catch (e) {} };
+    let user = null, busy = false, again = false, timer = 0, last = 0, err = "";
+    const txMap = a => { const m = {}; a.forEach(t => { m[t.id] = t; }); return m; };
+    async function batch(ops) { for (let i = 0; i < ops.length; i += 400) await FS.writeBatch({ operations: ops.slice(i, i + 400) }); }
+
+    async function sync() {
+      if (!user || !window.APP) return;
+      if (busy) { again = true; return; }
+      busy = true; err = "";
+      try {
+        const uid = user.uid, ref = "users/" + uid, A = APP.get();
+        let b = loadB(); if (!b || b.uid !== uid) b = { uid: uid, tx: {}, st: "" };
+        const [col, doc] = await Promise.all([FS.getCollection({ reference: ref + "/tx" }), FS.getDocument({ reference: ref })]);
+        const R = {}; (col.snapshots || []).forEach(x => { if (x.data) R[x.id] = x.data; });
+        const L = txMap(A.tx), ids = new Set(Object.keys(L).concat(Object.keys(R))), out = [], ops = [], nb = {}; let chg = false;
+        ids.forEach(id => {
+          const l = L[id], r = R[id], base = b.tx[id], lh = l ? hx(l) : null, rh = r ? hx(r) : null;
+          let v;
+          if (l && r) v = lh === rh ? l : lh === base ? r : l;            // promijenjeno samo tamo -> uzmi tamo; inače ovdje pobjeđuje
+          else if (l) v = base ? null : l;                                // nema ga tamo: obrisan na drugom uređaju ili nov ovdje
+          else v = base ? null : r;                                       // nema ga ovdje: obrisan ovdje ili nov tamo
+          if (v !== l) chg = true;
+          if (v) { out.push(v); nb[id] = hx(v); if (hx(v) !== rh) ops.push({ type: "set", reference: ref + "/tx/" + id, data: v }); }
+          else if (r) ops.push({ type: "delete", reference: ref + "/tx/" + id });
+        });
+        const rs = doc && doc.snapshot && doc.snapshot.data && doc.snapshot.data.st ? JSON.parse(doc.snapshot.data.st) : null;
+        const ls = stKeep(A.st), lsh = h(ls), rsh = rs ? h(rs) : null;
+        let st = A.st;
+        if (rs && rsh !== lsh && lsh === b.st) st = Object.assign({}, rs, { remDis: A.st.remDis });
+        const sth = h(stKeep(st));
+        if (sth !== rsh) ops.push({ type: "set", reference: ref, data: { st: sth, u: Date.now() } });
+        await batch(ops);
+        saveB({ uid: uid, tx: nb, st: sth });
+        if (chg || st !== A.st) APP.set(st, out);
+        last = Date.now();
+      } catch (e) { err = String(e && e.message || e); }
+      busy = false; if (window.drawSh && typeof sh !== "undefined" && sh && sh.k === "set") drawSh();
+      if (again) { again = false; sync(); }
+    }
+    const later = () => { clearTimeout(timer); timer = setTimeout(sync, 1500); };
+    async function setUser(u) { user = u; if (u) await sync(); else if (typeof sh !== "undefined" && sh && sh.k === "set") drawSh(); }
+    FA.addListener("authStateChange", r => { const u = r && r.user; if ((u && u.uid) !== (user && user.uid)) setUser(u || null); });
+    FA.getCurrentUser().then(r => setUser(r.user || null)).catch(() => {});
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") later(); });
+
+    NATIVE.account = {
+      user: () => user, last: () => last, busy: () => busy, err: () => err,
+      changed: later, sync: sync,
+      google: () => FA.signInWithGoogle(),
+      emailIn: (e, p) => FA.signInWithEmailAndPassword({ email: e, password: p }),
+      emailUp: (e, p) => FA.createUserWithEmailAndPassword({ email: e, password: p }),
+      reset: e => FA.sendPasswordResetEmail({ email: e }),
+      async signOut() { await FA.signOut(); localStorage.removeItem(KEY); user = null; },
+      // brisanje računa: svi troškovi i postavke u oblaku, pa sam račun. Podaci na ovom telefonu ostaju.
+      async remove() {
+        const ref = "users/" + user.uid, col = await FS.getCollection({ reference: ref + "/tx" });
+        await batch((col.snapshots || []).map(x => ({ type: "delete", reference: ref + "/tx/" + x.id })).concat([{ type: "delete", reference: ref }]));
+        await FA.deleteUser(); localStorage.removeItem(KEY); user = null;
+      }
+    };
+  }
+
   // Android dugme Nazad: zatvori list, pa vrati prethodni ekran, pa izađi
   if (A) A.addListener("backButton", () => {
     if (typeof sh !== "undefined" && sh) { cl(); return; }
