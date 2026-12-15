@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ic_launcher_background">#E30613</color>
+    <color name="w_bg">#FFFFFF</color>
+    <color name="w_fg">#000000</color>
+    <color name="w_mu">#5A5A5A</color>
+    <color name="w_red">#E30613</color>
+</resources>

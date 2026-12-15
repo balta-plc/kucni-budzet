@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Bilancio di casa</string>
+    <string name="title_activity_main">Bilancio di casa</string>
+    <string name="widget_desc">Quanto resta del budget di questo mese</string>
+    <string name="widget_empty">Apri l\'app una volta per vedere il budget.</string>
+</resources>

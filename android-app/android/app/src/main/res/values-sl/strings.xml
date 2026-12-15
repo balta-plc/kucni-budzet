@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Družinski proračun</string>
+    <string name="title_activity_main">Družinski proračun</string>
+    <string name="widget_desc">Koliko proračuna je še ostalo ta mesec</string>
+    <string name="widget_empty">Enkrat odpri aplikacijo, da se prikaže proračun.</string>
+</resources>

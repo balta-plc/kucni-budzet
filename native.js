@@ -4,12 +4,13 @@
   const C = window.Capacitor;
   if (!C || !C.isNativePlatform || !C.isNativePlatform()) return;
   const P = name => (C.Plugins && C.Plugins[name]) || (C.registerPlugin ? C.registerPlugin(name) : null);
-  const W = P("BudgetWidget"), N = P("LocalNotifications"), A = P("App"), F = P("Filesystem"), S = P("Share");
+  const W = P("BudgetWidget"), N = P("LocalNotifications"), A = P("App"), F = P("Filesystem"), S = P("Share"), B = P("SystemBars");
   const REM_ID = 7001;
 
   window.NATIVE = {
     widget(d) { if (W) W.update(d).catch(() => {}); },
-    theme(dark) { if (W && W.theme) W.theme({ dark: !!dark }).catch(() => {}); },
+    // svijetla slova na tamnoj pozadini i obrnuto, za statusnu i navigacijsku traku
+    theme(dark) { if (B) B.setStyle({ style: dark ? "DARK" : "LIGHT" }).catch(() => {}); },
     // dan 0 = isključeno. ask = korisnik je upravo izabrao dan, pa smijemo tražiti dozvolu za obavijesti
     async remind(day, title, body, ask) {
       if (!N) return;

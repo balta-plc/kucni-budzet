@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Widget: mjesec, veliki broj (ostatak budžeta), red ispod. Dodir otvara aplikaciju. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/w_root"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:background="@drawable/widget_bg"
+    android:paddingStart="14dp" android:paddingEnd="14dp" android:paddingTop="12dp" android:paddingBottom="10dp">
+    <TextView android:id="@+id/w_title" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:textColor="@color/w_fg" android:textSize="14sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end"
+        android:text="@string/app_name"/>
+    <TextView android:id="@+id/w_big" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+        android:gravity="center_vertical" android:fontFamily="sans-serif-condensed" android:textStyle="bold"
+        android:textColor="@color/w_fg" android:textSize="40sp" android:maxLines="1" android:autoSizeTextType="uniform"
+        android:autoSizeMinTextSize="20sp" android:autoSizeMaxTextSize="56sp" android:letterSpacing="-0.02"/>
+    <TextView android:id="@+id/w_sub" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:textColor="@color/w_fg" android:textSize="13sp" android:maxLines="1" android:ellipsize="end"/>
+    <TextView android:id="@+id/w_line" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:textColor="@color/w_mu" android:textSize="12sp" android:maxLines="1" android:ellipsize="end"/>
+</LinearLayout>
