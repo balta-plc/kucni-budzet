@@ -245,11 +245,15 @@ function impRows() {
     return { dt: pDate(x[I.di]), n: String(x[I.ni] || ""), a: Math.abs(v), s: v < 0 ? -1 : I.neg ? 1 : 0 };
   }).filter(r => r.dt && r.a > 0);
   if (I.tl === undefined) I.tl = comTail(src.map(r => r.n));
+  // automatski mjesečni trošak koji se pojavi i u izvodu: isti iznos, do 5 dana razlike -> izvod ga zamijeni (bez duplog)
+  const used = new Set(), dd = (a, b) => Math.abs(dOf(a) - dOf(b)) / 864e5;
   return src.map((r, k) => {
-    const n = nice(cutT(r.n, I.tl)), L = ex[r.dt + "|" + r.a.toFixed(2)] || []; let dup = false, fix = null;
-    if (L.length) { const o = L.shift(); if (!hasL(o.n) && hasL(n)) fix = o.id; else dup = true; }
+    const n = nice(cutT(r.n, I.tl)), L = ex[r.dt + "|" + r.a.toFixed(2)] || []; let dup = false, fix = null, rfix = null;
+    if (L.length) { const o = L.shift(); if (o.r && !used.has(o.id)) { rfix = o.id; used.add(o.id); } else if (!hasL(o.n) && hasL(n)) fix = o.id; else dup = true; }
+    else if (r.s <= 0) { const o = TX.find(t => t.r && !used.has(t.id) && Math.abs(+t.a - r.a) < .005 && dd(t.dt, r.dt) <= 5); if (o) { rfix = o.id; used.add(o.id); } }
+    if (rfix) fix = rfix;
     const g = guessSrc(n, I.ov, r.n);
-    return { k: k, dt: r.dt, n: n, a: r.a, s: r.s, dup: dup, fix: fix, c: I.cc[k] || g[0], src: I.cc[k] ? "rule" : g[1], on: k in I.on ? I.on[k] : fix ? true : r.s <= 0 && !dup };
+    return { k: k, dt: r.dt, n: n, a: r.a, s: r.s, dup: dup, fix: fix, rfix: rfix, c: I.cc[k] || g[0], src: I.cc[k] ? "rule" : g[1], on: k in I.on ? I.on[k] : fix ? true : r.s <= 0 && !dup };
   });
 }
 function impV() {
@@ -261,7 +265,7 @@ function impV() {
     h += '<p class="sm">' + T("impRows", { n: I.rows.length }) + '</p><div class="lab">' + T("colDate") + '</div><select class="in" onchange="ic(\'di\',+this.value)">' + opt(I.di) + '</select><div class="lab">' + T("colAmount") + '</div><select class="in" onchange="ic(\'ai\',+this.value)">' + opt(I.ai) + '</select><div class="lab">' + T("colDesc") + '</div><select class="in" onchange="ic(\'ni\',+this.value)">' + opt(I.ni) + "</select>" +
       (I.ci < 0 ? '<label class="lim" style="margin-top:10px"><input type="checkbox" ' + (I.neg ? "checked" : "") + ' onchange="ic(\'neg\',this.checked)" style="width:22px;height:22px;accent-color:#000"><span style="flex:1">' + T("negExp") + "</span></label>" : "");
   }
-  h += '<div class="lab">' + T("toImport", { n: on.length, t: fk(sum(on)) }) + '</div><div class="ilist">' + (r.length ? r.map(x => '<div class="ir' + (x.on ? "" : " off") + '"><input type="checkbox"' + (x.on ? " checked" : "") + ' onchange="tg(' + x.k + ',this.checked)" aria-label="' + T("importThis") + '"><div style="flex:1"><div class="it">' + esc(x.n || T("noDesc")) + '</div><div class="sm mu">' + esc(dShort(x.dt)) + (x.fix ? ", " + (x.s > 0 ? T("fixIncome") : T("fixExp")) : (x.s > 0 ? ", " + T("income") : "") + (x.dup ? ", " + T("maybeDup") : "")) + (x.src === "rule" || x.src === "hist" ? ", " + T("learned") : "") + '</div><select class="cs" onchange="rc(' + x.k + ',this.value)" aria-label="' + T("category") + '">' + co(x.c) + '</select></div><b class="am' + (x.s > 0 ? " inc" : "") + '">' + (x.s > 0 ? "+" : "−") + fm(x.a) + "</b></div>").join("") : '<p class="ey">' + T("noTx") + "</p>") + "</div>";
+  h += '<div class="lab">' + T("toImport", { n: on.length, t: fk(sum(on)) }) + '</div><div class="ilist">' + (r.length ? r.map(x => '<div class="ir' + (x.on ? "" : " off") + '"><input type="checkbox"' + (x.on ? " checked" : "") + ' onchange="tg(' + x.k + ',this.checked)" aria-label="' + T("importThis") + '"><div style="flex:1"><div class="it">' + esc(x.n || T("noDesc")) + '</div><div class="sm mu">' + esc(dShort(x.dt)) + (x.rfix ? ", " + T("fixRec") : x.fix ? ", " + (x.s > 0 ? T("fixIncome") : T("fixExp")) : (x.s > 0 ? ", " + T("income") : "") + (x.dup ? ", " + T("maybeDup") : "")) + (x.src === "rule" || x.src === "hist" ? ", " + T("learned") : "") + '</div><select class="cs" onchange="rc(' + x.k + ',this.value)" aria-label="' + T("category") + '">' + co(x.c) + '</select></div><b class="am' + (x.s > 0 ? " inc" : "") + '">' + (x.s > 0 ? "+" : "−") + fm(x.a) + "</b></div>").join("") : '<p class="ey">' + T("noTx") + "</p>") + "</div>";
   return h + '<button class="pb" onclick="doImp()"' + (on.length ? "" : " disabled") + ">" + T("importN", { n: on.length }) + '</button><button class="sb" onclick="openSet()">' + T("back") + "</button>";
 }
 function ic(f, v) { const I = sh.I; I[f] = v; I.on = {}; I.cc = {}; I.tl = undefined; drawSh(); }
@@ -270,8 +274,8 @@ function tg(k, v) { sh.I.on[k] = v; drawSh(); }
 function rc(k, c) { const x = impRows()[k], m = x ? mkey(x.n) : "", e = x ? exKey(x.n) : ""; if (e) sh.I.ov[e] = c; if (m) sh.I.ov[m] = c; if (m || e) delete sh.I.cc[k]; else sh.I.cc[k] = c; drawSh(); }
 function doImp() {
   const I = sh.I, now = Date.now(), sel = impRows().filter(x => x.on), add = []; let fx = 0;
-  if (Object.keys(I.ov).length) { st = Object.assign({}, st, { rules: Object.assign({}, st.rules || {}, I.ov) }); }
-  sel.forEach((x, i) => { if (x.fix) { const o = TX.find(t => t.id === x.fix); if (!o) return; fx++; if (x.s > 0) TX = TX.filter(t => t.id !== o.id); else Object.assign(o, { n: x.n, c: x.c }); } else add.push({ id: nid() + i, a: x.a, c: x.c, n: x.n, dt: x.dt, ts: now + i }); });
+  st = Object.assign({}, st, { lastImp: today() }, Object.keys(I.ov).length ? { rules: Object.assign({}, st.rules || {}, I.ov) } : {});
+  sel.forEach((x, i) => { if (x.fix) { const o = TX.find(t => t.id === x.fix); if (!o) return; fx++; if (x.rfix) Object.assign(o, { dt: x.dt, n: x.n || o.n }); else if (x.s > 0) TX = TX.filter(t => t.id !== o.id); else Object.assign(o, { n: x.n, c: x.c }); } else add.push({ id: nid() + i, a: x.a, c: x.c, n: x.n, dt: x.dt, ts: now + i }); });
   // tvoje izmjene u uvozu prebace i ranije troškove istog trgovca koji su bili u "Ostalo"
   Object.keys(I.ov).forEach(k => { const c = I.ov[k]; if (c === "ostalo") return; TX.forEach(t => { if (t.c === "ostalo" && t.n && (k[0] === "=" ? exKey(t.n) === k : mkey(t.n) === k)) { t.c = c; fx++; } }); });
   add.forEach(t => TX.push(t)); saveL();

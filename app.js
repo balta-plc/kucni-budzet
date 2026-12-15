@@ -8,10 +8,13 @@ const DONATE_URL = "";
 const APP_VER = "1.1";
 const ISSUES = "https://github.com/balta-plc/kucni-budzet/issues/new";
 
-const PDFW = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+const PDFW = "lib/pdf.worker.min.js";
 const LINK = location.origin + location.pathname;
+const WEB_URL = "https://balta-plc.github.io/kucni-budzet/";
 const IS_TWA = (() => { try { if (document.referrer.indexOf("android-app://") === 0) sessionStorage.setItem("twa", "1"); return sessionStorage.getItem("twa") === "1"; } catch (e) { return false; } })();
 
+// Android aplikacija (Capacitor): native.js postavi window.NATIVE kad radi u APK-u
+const isApp = () => IS_TWA || !!window.NATIVE;
 const p2 = n => String(n).padStart(2, "0");
 const dk = d => d.getFullYear() + "-" + p2(d.getMonth() + 1) + "-" + p2(d.getDate());
 const today = () => dk(new Date());
@@ -37,7 +40,7 @@ let view = "p", ym = curYM(), F = "", sh = null, SY = "";
 let LANG = LANGS[st.lang] ? st.lang : detLang();
 const CUR = () => st.cur || "EUR";
 let TXV = 0; // raste sa svakom promjenom, da uvoz zna kad treba ponovo pročitati ranije troškove
-const saveL = () => { TXV++; try { localStorage.setItem("budzet1", JSON.stringify({ st: st, tx: TX })); } catch (e) { SY = T("saveFail"); } };
+const saveL = () => { TXV++; try { localStorage.setItem("budzet1", JSON.stringify({ st: st, tx: TX })); } catch (e) { SY = T("saveFail"); } pushWidget(); };
 const saveSt = saveL;
 
 // Neki telefoni i Android WebView nemaju podatke za bosanski (pokažu "M12" i "1,234.50"),
@@ -73,6 +76,65 @@ const sum = a => a.reduce((s, t) => s + (+t.a || 0), 0);
 function upsert(t) { const i = TX.findIndex(x => x.id === t.id); if (i < 0) TX.push(t); else TX[i] = t; saveL(); }
 function remove(id) { TX = TX.filter(x => x.id !== id); saveL(); }
 
+// Ponavljajući troškovi: pravilo {id, n, a, c, day, from, done}. "done" je zadnji mjesec za koji je trošak već dodan,
+// pa se obrisani automatski trošak ne vraća.
+const dim = m => new Date(+m.slice(0, 4), +m.slice(5), 0).getDate();
+const recDt = (r, m) => m + "-" + p2(Math.min(r.day, dim(m)));
+const recOf = t => t && t.r ? (st.rec || []).find(r => r.id === t.r) : null;
+function applyRec() {
+  const rs = st.rec || []; if (!rs.length) return 0;
+  const td = today(), cm = curYM(); let k = 0, ch = false;
+  const nr = rs.map(r => {
+    let m = r.done ? shYM(r.done, 1) : r.from, done = r.done, g = 0;
+    while (m <= cm && g++ < 36) { const d = recDt(r, m); if (d > td) break; if (!TX.some(t => t.r === r.id && t.dt.slice(0, 7) === m)) { TX.push({ id: nid() + k, a: r.a, c: r.c, n: r.n, dt: d, ts: Date.now() + k, r: r.id }); k++; } done = m; m = shYM(m, 1); }
+    if (done !== r.done) { ch = true; return Object.assign({}, r, { done: done }); } return r;
+  });
+  if (ch) { st = Object.assign({}, st, { rec: nr }); saveL(); }
+  return k;
+}
+function setRec(t, on) {
+  const rs = (st.rec || []).slice(), i = rs.findIndex(r => r.id === t.r);
+  if (on) { const r = { id: i >= 0 ? rs[i].id : "r" + nid(), n: t.n, a: t.a, c: t.c, day: +t.dt.slice(8), from: i >= 0 ? rs[i].from : t.dt.slice(0, 7), done: i >= 0 && rs[i].done > t.dt.slice(0, 7) ? rs[i].done : t.dt.slice(0, 7) }; if (i >= 0) rs[i] = r; else rs.push(r); t.r = r.id; }
+  else if (i >= 0) rs.splice(i, 1);
+  st = Object.assign({}, st, { rec: rs });
+}
+function stopRec(id, b) { if (!sure(b)) return; st = Object.assign({}, st, { rec: (st.rec || []).filter(r => r.id !== id) }); saveL(); drawSh(); drawApp(); }
+// prijedlozi: isti trgovac u bar 2 od zadnja 3 mjeseca, jednom mjesečno, sličan iznos (±15 %)
+function recIdeas() {
+  const cm = curYM(), ms = [shYM(cm, -2), shYM(cm, -1), cm], g = {}, has = new Set((st.rec || []).map(r => exKey(r.n)));
+  if (typeof exKey !== "function") return [];
+  TX.forEach(t => { if (!t.n || t.r || ms.indexOf(t.dt.slice(0, 7)) < 0) return; const e = exKey(t.n); if (!e || has.has(e)) return; (g[e] = g[e] || []).push(t); });
+  return Object.keys(g).map(e => g[e]).filter(a => { const per = {}; a.forEach(t => per[t.dt.slice(0, 7)] = (per[t.dt.slice(0, 7)] || 0) + 1); const mo = Object.keys(per); if (mo.length < 2 || mo.some(m => per[m] > 1)) return false; const mn = Math.min(...a.map(t => +t.a)), mx = Math.max(...a.map(t => +t.a)); return mx <= mn * 1.15; })
+    .map(a => a.sort((x, y) => x.dt.localeCompare(y.dt)).pop()).slice(0, 5);
+}
+function addIdea(id) { const t = TX.find(x => x.id === id); if (!t) return; setRec(t, true); saveL(); applyRec(); SY = T("recAdded", { n: t.n }); drawSh(); drawApp(); }
+
+// Podsjetnik za uvoz: od izabranog dana u mjesecu, dok ne uvezeš izvod ili ne klikneš "Kasnije"
+const remDay = () => st.remDay == null ? 2 : +st.remDay;
+function remDue() { const d = remDay(); if (!d || !TX.length) return false; const cm = curYM(); return new Date().getDate() >= d && !(st.lastImp && st.lastImp >= cm + "-01") && st.remDis !== cm; }
+function remLater() { st = Object.assign({}, st, { remDis: curYM() }); saveSt(); drawApp(); }
+function setRem(v) { st = Object.assign({}, st, { remDay: +v }); saveSt(); syncNative(1); drawApp(); drawSh(); }
+
+// Izgled: automatski (kao telefon), svijetli ili tamni
+const DARKQ = matchMedia("(prefers-color-scheme: dark)");
+const isDark = () => st.theme === "dark" || (st.theme !== "light" && DARKQ.matches);
+function applyTheme() {
+  const r = document.documentElement; if (st.theme === "dark" || st.theme === "light") r.dataset.theme = st.theme; else delete r.dataset.theme;
+  const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = isDark() ? "#000000" : "#ffffff";
+  if (window.NATIVE) NATIVE.theme(isDark());
+}
+function setTheme(t) { st = Object.assign({}, st, { theme: t }); saveSt(); applyTheme(); drawSh(); }
+DARKQ.addEventListener && DARKQ.addEventListener("change", applyTheme);
+
+// Android: widget i obavijest
+let WT = 0;
+function pushWidget() { if (!window.NATIVE) return; clearTimeout(WT); WT = setTimeout(() => { try { NATIVE.widget(widgetData()); } catch (e) {} }, 300); }
+function widgetData() {
+  const m = curYM(), s = sum(inM(m)), b = budget(), left = b - s, d = new Date(), dl = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate() - d.getDate() + 1;
+  return { title: MN(+m.slice(5) - 1), big: fk(b ? left : s), sub: b ? (left >= 0 ? T("leftOf", { b: fk(b) }) : T("overBy", { b: fk(b) })) : T("spentNoBudget"), line: b && left > 0 ? T("perDay", { v: fk(left / dl), d: dl }) : "", neg: b > 0 && left < 0, dark: isDark() };
+}
+function syncNative(ask) { if (!window.NATIVE) return; pushWidget(); NATIVE.remind(remDay(), T("remTitle"), T("remBody"), !!ask); }
+
 // prikazi
 function bigNum(v) { const p = NF.formatToParts(Math.abs(v)); let i = "", f = ""; let af = false; p.forEach(x => { if (x.type === "decimal") { af = true; f += x.value; } else if (af) f += x.value; else i += x.value; }); return esc(i) + "<small>" + esc(f) + " " + esc(CSYM) + "</small>"; }
 function hdr(noMonth, title) {
@@ -90,7 +152,7 @@ function catRows(m) {
 }
 function txRow(t) {
   const c = cat(t.c), id = esc(t.id);
-  return '<div class="sw"><div class="swa"><button class="e" onclick="openEd(\'' + id + '\')">' + T("edit") + '</button><button class="d" data-del="' + id + '">' + T("del") + '</button></div><div class="swr" data-id="' + id + '" role="button" tabindex="0"><span class="g"><b>' + esc(t.n || cn(c)) + "</b><span>" + esc(cn(c)) + ", " + esc(dShort(t.dt)) + '</span></span><span class="a">−' + fm(+t.a) + "</span></div></div>";
+  return '<div class="sw"><div class="swa"><button class="e" onclick="openEd(\'' + id + '\')">' + T("edit") + '</button><button class="d" data-del="' + id + '">' + T("del") + '</button></div><div class="swr" data-id="' + id + '" role="button" tabindex="0"><span class="g"><b>' + esc(t.n || cn(c)) + "</b><span>" + esc(cn(c)) + ", " + esc(dShort(t.dt)) + (recOf(t) ? '<span class="r">' + T("monthly") + "</span>" : "") + '</span></span><span class="a">−' + fm(+t.a) + "</span></div></div>";
 }
 function warnLine(tx) {
   let best = null, bp = 0;
@@ -104,7 +166,8 @@ function pregled() {
   h += '<div class="big' + (b && left < 0 ? " neg" : "") + '">' + bigNum(b ? left : s) + "</div>";
   h += '<p class="of">' + (b ? (left >= 0 ? T("leftOf", { b: fk(b) }) : T("overBy", { b: fk(b) })) : T("spentNoBudget")) + (b ? warnLine(tx) : "") + "</p>";
   if (b && isCur && left > 0) { const d = new Date(), dl = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate() - d.getDate() + 1; h += '<p class="pd">' + T("perDay", { v: fk(left / dl), d: dl }) + "</p>"; }
-  h += '<div class="acts"><label>' + T("importSt") + '<input type="file" accept="' + ACCEPT + '" hidden onchange="imp(this.files[0]);this.value=\'\'"></label><button onclick="openQR()">' + T("onPhone") + "</button></div>";
+  h += '<div class="acts"><label>' + T("importSt") + '<input type="file" accept="' + ACCEPT + '" hidden onchange="imp(this.files[0]);this.value=\'\'"></label>' + (isApp() ? '<button onclick="openRec()">' + T("recSec") + "</button>" : '<button onclick="openQR()">' + T("onPhone") + "</button>") + "</div>";
+  if (isCur && remDue()) h += '<div class="tip">' + T("remTip", { m: ymL(shYM(ym, -1)) }) + ' <label class="lk" style="cursor:pointer;margin-right:14px">' + T("importSt") + '<input type="file" accept="' + ACCEPT + '" hidden onchange="imp(this.files[0]);this.value=\'\'"></label><button class="lk" onclick="remLater()">' + T("later") + "</button></div>";
   const rp = window.rsPlan ? rsPlan() : []; if (rp.length) h += '<button class="tip" onclick="resort()">' + T("tidyTip", { n: rp.length }) + " <b>" + T("tidy") + "</b></button>";
   if (!tx.length) return h + '<div class="ey">' + T("emptyMonth", { m: ymL(ym) }) + "<span>" + T("emptyHint") + '</span></div><p class="st">' + esc(SY || T("localNote")) + "</p>";
   h += '<div class="sec">' + T("categories") + "<span>" + T("spentLimit") + "</span></div>" + catRows(ym);
@@ -192,39 +255,51 @@ function openQR() { sh = { k: "qr" }; drawSh(); }
 function fbLink(k) {
   const ua = navigator.userAgent, dev = /iPhone|iPad/.test(ua) ? "iOS" : /Android/.test(ua) ? "Android" : /Windows/.test(ua) ? "Windows" : /Mac/.test(ua) ? "macOS" : "other";
   const br = /CriOS|Chrome/.test(ua) ? "Chrome" : /FxiOS|Firefox/.test(ua) ? "Firefox" : /Safari/.test(ua) ? "Safari" : "other";
-  const info = "\n\n---\nApp " + APP_VER + (IS_TWA ? " (Play)" : " (web)") + " · " + LANG + " · " + CUR() + " · " + dev + " · " + br + " · " + innerWidth + "×" + innerHeight;
+  const info = "\n\n---\nApp " + APP_VER + (isApp() ? " (Play)" : " (web)") + " · " + LANG + " · " + CUR() + " · " + dev + " · " + br + " · " + innerWidth + "×" + innerHeight;
   const body = k === "bug" ? T("fbBugBody") : T("fbIdeaBody");
   return ISSUES + "?labels=" + (k === "bug" ? "bug" : "enhancement") + "&title=" + encodeURIComponent(k === "bug" ? T("fbBugT") : T("fbIdeaT")) + "&body=" + encodeURIComponent(body + info);
 }
 function qrV() { const q = qrSvg(); return "<h2>" + T("onPhone") + '</h2><p class="sm">' + T("qrHint") + '</p><div class="qrw">' + (q || '<span class="sm mu">' + T("qrLoading") + "</span>") + '</div><p class="sm">' + T("qrInstall") + '</p><button class="sb" onclick="cl()">' + T("close") + "</button>"; }
-function grab() { if (!sh) return; const n = $("fn"), d = $("fd"); if (n) sh.n = n.value; if (d) sh.dt = d.value; }
+function grab() { if (!sh) return; const n = $("fn"), d = $("fd"), r = $("frp"); if (n) sh.n = n.value; if (d) sh.dt = d.value; if (r) sh.rp = r.checked; }
 function amtS() { const v = sh.kp || "0"; const [a, b] = v.split(","); return NI.format(+(a || "0")) + (b !== undefined ? DEC + b : "") + " " + CSYM; }
 function edV() {
   const isE = !!sh.id;
   return "<h2>" + (isE ? T("editTx") : T("newTx")) + '</h2><div class="amt" id="amt">' + esc(amtS()) + '</div><div class="pk">' + st.cats.map(c => '<button class="' + (sh.c === c.id ? "on" : "") + '" data-c="' + c.id + '" onclick="pc(\'' + c.id + '\')">' + esc(cn(c)) + "</button>").join("") + "</div>" +
     '<div class="kp">' + ["1", "2", "3", "4", "5", "6", "7", "8", "9", ",", "0", "⌫"].map(k => '<button onclick="kp(\'' + k + '\')" aria-label="' + (k === "⌫" ? T("backspace") : k === "," ? T("decimal") : k) + '">' + (k === "," ? esc(DEC) : k) + "</button>").join("") + "</div>" +
     '<div class="fl"><input id="fn" class="in" placeholder="' + esc(T("descPh")) + '" value="' + esc(sh.n || "") + '" oninput="autoC(this.value)" style="flex:2" aria-label="' + esc(T("desc")) + '"><input id="fd" class="in" type="date" value="' + esc(sh.dt) + '" style="flex:1.3" aria-label="' + esc(T("date")) + '"></div>' +
+    '<label class="tg"><input type="checkbox" id="frp"' + (sh.rp ? " checked" : "") + '>' + T("recEvery") + "</label>" +
     '<button class="pb" onclick="svEd()">' + T("save") + "</button>" + (isE ? '<button class="sb red" onclick="rmEd()">' + (sh.sure ? T("sureAgain") : T("delTx")) + "</button>" : "");
 }
 function setV() {
   const rules = Object.keys(st.rules || {}).length, n = inM(ym).length;
   return "<h2>" + T("settings") + "</h2>" + (SY ? '<p class="sm">' + esc(SY) + "</p>" : "") +
     '<div class="lab">' + T("langCur") + '</div><div class="two"><select class="in" onchange="setLang(this.value)" aria-label="' + T("lang") + '">' + Object.keys(LANGS).map(k => '<option value="' + k + '"' + (k === LANG ? " selected" : "") + ">" + LANGS[k] + "</option>").join("") + '</select><select class="in" onchange="setCur(this.value)" aria-label="' + T("currency") + '">' + CURS.map(k => '<option' + (k === CUR() ? " selected" : "") + ">" + k + "</option>").join("") + "</select></div>" +
+    '<div class="lab">' + T("look") + '</div><div class="seg" style="margin-top:0">' + [["auto", T("thAuto")], ["light", T("thLight")], ["dark", T("thDark")]].map(x => '<button class="' + ((st.theme || "auto") === x[0] ? "on" : "") + '" onclick="setTheme(\'' + x[0] + '\')">' + x[1] + "</button>").join("") + "</div>" +
     '<div class="lab">' + T("mBudget") + " (" + esc(CSYM) + ')</div><input class="in" type="number" inputmode="decimal" min="0" step="10" value="' + (st.budget || "") + '" placeholder="' + esc(T("sumLimits", { v: fm(st.cats.reduce((a, c) => a + (+c.l || 0), 0)) })) + '" onchange="sb(this.value)" aria-label="' + T("mBudget") + '">' +
     '<div class="lab">' + T("limits") + " (" + esc(CSYM) + ")</div>" + st.cats.map((c, i) => '<div class="lim"><span style="flex:1">' + esc(cn(c)) + '</span><input class="in" type="number" inputmode="decimal" min="0" step="10" value="' + (+c.l || 0) + '" onchange="sl(' + i + ',this.value)" aria-label="' + esc(T("limitFor", { c: cn(c) })) + '"></div>').join("") +
     '<div class="lab">' + T("statement") + '</div><label class="pb">' + T("importSt") + '<input type="file" accept="' + ACCEPT + '" hidden onchange="imp(this.files[0]);this.value=\'\'"></label><p class="sm mu">' + T("importHint") + "</p>" +
+    '<div class="lab">' + T("remSec") + '</div><select class="in" onchange="setRem(this.value)" aria-label="' + T("remSec") + '">' + [0, 1, 2, 3, 5, 10].map(d => '<option value="' + d + '"' + (d === remDay() ? " selected" : "") + ">" + (d ? T("remOn", { d: d }) : T("remOff")) + "</option>").join("") + '</select><p class="sm mu">' + (window.NATIVE ? T("remHintApp") : T("remHint")) + "</p>" +
+    '<div class="lab">' + T("recSec") + '</div><button class="sb" onclick="openRec()">' + T("recOpen", { n: (st.rec || []).length }) + "</button>" +
     (rules ? '<p class="sm">' + T("rulesN", { n: rules }) + ' <button class="lk" onclick="fgt(this)">' + T("forget") + "</button></p>" : "") +
     '<div class="lab">' + T("backup") + '</div><button class="sb" onclick="bkp()">' + T("bkpSave") + '</button><label class="sb">' + T("bkpLoad") + '<input type="file" accept=".json,application/json" hidden onchange="rst(this.files[0]);this.value=\'\'"></label><button class="sb" onclick="cpCsv(this)">' + T("copyCsv") + "</button>" +
     (n ? '<button class="sb red" onclick="wipe(this)">' + T("wipeM", { m: ymL(ym), n: n }) + "</button>" : "") +
-    '<div class="lab">' + T("moreSec") + '</div><button class="sb" onclick="openQR()">' + T("onPhone") + "</button>" +
-    (DONATE_URL && !IS_TWA ? '<a class="sb" href="' + esc(DONATE_URL) + '" target="_blank" rel="noopener">' + T("donate") + "</a>" : "") +
+    '<div class="lab">' + T("moreSec") + "</div>" + (window.NATIVE ? "" : '<button class="sb" onclick="openQR()">' + T("onPhone") + "</button>") +
+    (DONATE_URL && !isApp() ? '<a class="sb" href="' + esc(DONATE_URL) + '" target="_blank" rel="noopener">' + T("donate") + "</a>" : "") +
     '<div class="lab">' + T("fbSec") + '</div><a class="sb" href="' + esc(fbLink("bug")) + '" target="_blank" rel="noopener">' + T("fbBug") + '</a><a class="sb" href="' + esc(fbLink("idea")) + '" target="_blank" rel="noopener">' + T("fbIdea") + '</a><p class="sm mu">' + T("fbHint") + "</p>" +
-    '<a class="sb" href="privacy.html" target="_blank" rel="noopener">' + T("privacy") + '</a><p class="sm mu" style="margin-top:14px">' + T("privNote") + "</p>";
+    '<a class="sb" href="' + (window.NATIVE ? WEB_URL + "privacy.html" : "privacy.html") + '" target="_blank" rel="noopener">' + T("privacy") + '</a><p class="sm mu" style="margin-top:14px">' + T("privNote") + "</p>";
+}
+function openRec() { sh = { k: "rec" }; drawSh(); }
+function recV() {
+  const rs = st.rec || [], id = recIdeas();
+  let h = "<h2>" + T("recSec") + '</h2><p class="sm mu">' + T("recHint") + "</p>";
+  h += rs.length ? '<div class="ilist">' + rs.map(r => '<div class="rr"><span class="g"><b>' + esc(r.n || cn(cat(r.c))) + "</b><span>" + esc(cn(cat(r.c))) + ", " + T("recDay", { d: r.day }) + '</span></span><b>' + fm(+r.a) + '</b><button class="x" onclick="stopRec(\'' + esc(r.id) + '\',this)">' + T("recStop") + "</button></div>").join("") + "</div>" : '<p class="ey" style="padding-top:16px">' + T("recNone") + "</p>";
+  if (id.length) h += '<div class="lab">' + T("recIdeas") + '</div><div class="ilist">' + id.map(t => '<div class="rr"><span class="g"><b>' + esc(t.n) + "</b><span>" + esc(cn(cat(t.c))) + ", " + T("recDay", { d: +t.dt.slice(8) }) + '</span></span><b>' + fm(+t.a) + '</b><button onclick="addIdea(\'' + esc(t.id) + '\')">' + T("recAdd") + "</button></div>").join("") + "</div>";
+  return h + '<button class="pb" onclick="openAdd(1)">' + T("recNew") + '</button><button class="sb" onclick="cl()">' + T("close") + "</button>";
 }
 function drawSh() {
   if (!sh) { $("ov").innerHTML = ""; return; }
   const o = document.querySelector("#ov .sh"), sc = o && o.dataset.k === sh.k ? o.scrollTop : 0;
-  $("ov").innerHTML = '<div class="bkd' + (o ? "" : " in") + '" onclick="cl()"></div><div class="sh' + (o ? "" : " in") + '" role="dialog" aria-modal="true" data-k="' + sh.k + '"><div class="hn"></div>' + ({ ed: edV, set: setV, imp: impV, qr: qrV, wait: () => "<h2>" + T("reading") + '</h2><p class="sm" style="padding:16px 0">' + T("readingHint") + "</p>" }[sh.k])() + "</div>";
+  $("ov").innerHTML = '<div class="bkd' + (o ? "" : " in") + '" onclick="cl()"></div><div class="sh' + (o ? "" : " in") + '" role="dialog" aria-modal="true" data-k="' + sh.k + '"><div class="hn"></div>' + ({ ed: edV, set: setV, imp: impV, qr: qrV, rec: recV, wait: () => "<h2>" + T("reading") + '</h2><p class="sm" style="padding:16px 0">' + T("readingHint") + "</p>" }[sh.k])() + "</div>";
   if (sc) { const nn = document.querySelector("#ov .sh"); if (nn) nn.scrollTop = sc; }
 }
 
@@ -238,8 +313,8 @@ function flt(c) { push(); F = c; view = "t"; DRL = 1; drawApp(); scrollTo(0, 0);
 function setF(c) { F = c; drawApp(); }
 function back() { const p = NAV.pop(); if (!p) return; view = p.v; F = p.F; ym = p.ym; DRL = p.d; drawApp(); scrollTo(0, 0); slide(-30); }
 function cl() { const s = document.querySelector("#ov .sh"), b = document.querySelector("#ov .bkd"), k = sh; if (!s) { sh = null; drawSh(); return; } s.style.transform = "translateY(100%)"; if (b) b.style.opacity = "0"; setTimeout(() => { if (sh === k) { sh = null; drawSh(); } }, 190); }
-function openAdd() { sh = { k: "ed", kp: "", c: F || (st.cats[0] && st.cats[0].id) || "ostalo", n: "", dt: ym === curYM() ? today() : ym + "-01" }; drawSh(); }
-function openEd(id) { const t = TX.find(x => x.id === id); if (!t) return; sh = { k: "ed", cm: 1, id: id, kp: String((+t.a).toFixed(2)).replace(".", ",").replace(/,00$/, ""), c: cat(t.c).id, n: t.n || "", dt: t.dt, ts: t.ts }; drawSh(); }
+function openAdd(rp) { sh = { k: "ed", rp: rp === 1, kp: "", c: F || (st.cats[0] && st.cats[0].id) || "ostalo", n: "", dt: ym === curYM() ? today() : ym + "-01" }; drawSh(); }
+function openEd(id) { const t = TX.find(x => x.id === id); if (!t) return; sh = { k: "ed", cm: 1, id: id, kp: String((+t.a).toFixed(2)).replace(".", ",").replace(/,00$/, ""), c: cat(t.c).id, n: t.n || "", dt: t.dt, ts: t.ts, r: t.r, rp: !!recOf(t) }; drawSh(); }
 function openSet() { sh = { k: "set" }; drawSh(); }
 function pc(c) { grab(); sh.c = c; sh.cm = 1; drawSh(); }
 function kp(k) { let v = sh.kp || ""; if (k === "⌫") v = v.slice(0, -1); else if (k === ",") { if (!v.includes(",")) v = (v || "0") + ","; } else { if (v.includes(",") && v.split(",")[1].length >= 2) return; if (v === "0") v = ""; if (v.replace(",", "").length < 9) v += k; } sh.kp = v; const a = $("amt"); if (a) a.textContent = amtS(); }
@@ -251,7 +326,9 @@ function svEd() {
   // ako si sam izabrao kategoriju, aplikacija je pamti za taj naziv (i za sve buduće uvoze)
   const chose = nn && window.learn && (old ? old.c !== c : guess(nn) !== c);
   if (chose) learn(nn, c);
-  upsert({ id: id, a: a, c: c, n: nn, dt: sh.dt, ts: sh.ts || Date.now() });
+  const tx = { id: id, a: a, c: c, n: nn, dt: sh.dt, ts: sh.ts || Date.now() }; if (sh.r) tx.r = sh.r;
+  if (sh.rp || recOf(tx)) setRec(tx, !!sh.rp);
+  upsert(tx); if (sh.rp) applyRec();
   // isti trošak koji je ranije završio u "Ostalo" odmah prebaci u novu kategoriju
   if (chose && c !== "ostalo") {
     const e = exKey(nn), m = mkey(nn); let k = 0;
@@ -270,7 +347,7 @@ function cpCsv(b) {
   const csv = rows.map(r => r.map(x => '"' + String(x).replace(/"/g, '""') + '"').join(";")).join("\n");
   try { navigator.clipboard.writeText(csv).then(() => { b.textContent = T("copied", { n: TX.length }); }, () => { b.textContent = T("copyNo"); }); } catch (e) { b.textContent = T("copyNo"); }
 }
-function bkp() { const b = new Blob([JSON.stringify({ app: "kucni-budzet", v: 2, st: st, tx: TX }, null, 1)], { type: "application/json" }), a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = "budget-" + today() + ".json"; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500); }
+function bkp() { const js = JSON.stringify({ app: "kucni-budzet", v: 2, st: st, tx: TX }, null, 1); if (window.NATIVE) { NATIVE.share("budget-" + today() + ".json", js).catch(() => { SY = T("copyNo"); openSet(); }); return; } const b = new Blob([JSON.stringify({ app: "kucni-budzet", v: 2, st: st, tx: TX }, null, 1)], { type: "application/json" }), a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = "budget-" + today() + ".json"; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500); }
 function rst(f) {
   if (!f) return; const r = new FileReader();
   r.onload = () => { try { const d = JSON.parse(String(r.result)); if (!d || !Array.isArray(d.tx) || !d.st || !Array.isArray(d.st.cats)) throw 0; if (!confirm(T("restoreQ", { a: TX.length, b: d.tx.length }))) return; st = d.st; TX = d.tx; if (LANGS[st.lang]) LANG = st.lang; saveL(); setupFmt(); SY = T("restored", { n: TX.length }); sh = null; drawSh(); drawApp(); } catch (e) { SY = T("badBackup"); openSet(); } };
@@ -286,5 +363,6 @@ document.addEventListener("keydown", e => {
   if (/^[0-9]$/.test(e.key)) kp(e.key); else if (e.key === "," || e.key === ".") kp(","); else if (e.key === "Backspace") kp("⌫"); else if (e.key === "Enter") svEd();
 });
 
-setupFmt();
+setupFmt(); applyTheme(); applyRec(); syncNative(0);
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && applyRec()) drawApp(); });
 if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
