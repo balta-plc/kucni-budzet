@@ -29,6 +29,47 @@
     }
   };
 
+  // ---------- Redline Pro: jednokratna kupovina preko Google Play Billinga ----------
+  // Pro otključava račun i sinhronizaciju. Stanje se pamti na telefonu (radi i bez interneta)
+  // i provjerava kod Google Playa pri svakom pokretanju, pa povrat novca ukida Pro.
+  const IAP = P("NativePurchases"), PRO_ID = "redline_pro", PKEY = "redline_pro";
+  let pro = localStorage.getItem(PKEY) === "1", price = "", pending = false;
+  const redraw = () => { if (window.drawSh && typeof sh !== "undefined" && sh && sh.k === "set") drawSh(); };
+  function setPro(v) {
+    const was = pro; pro = v;
+    try { if (v) localStorage.setItem(PKEY, "1"); else localStorage.removeItem(PKEY); } catch (e) {}
+    if (v && !was && NATIVE.account) NATIVE.account.sync();
+    redraw();
+  }
+  // purchaseState: "1" = plaćeno, "2" = čeka plaćanje (npr. gotovina na kiosku)
+  async function check() {
+    if (!IAP) return;
+    try {
+      const r = await IAP.getPurchases({ productType: "inapp" }), own = (r.purchases || []).filter(p => p.productIdentifier === PRO_ID);
+      pending = own.some(p => p.purchaseState === "2");
+      setPro(own.some(p => p.purchaseState === "1"));
+    } catch (e) {} // bez veze s Playom ostaje zapamćeno stanje
+  }
+  async function loadPrice() {
+    if (!IAP || price) return;
+    try { const r = await IAP.getProduct({ productIdentifier: PRO_ID, productType: "inapp" }); price = (r.product && r.product.priceString) || ""; redraw(); } catch (e) {}
+  }
+  if (IAP) {
+    IAP.addListener("transactionUpdated", () => check());
+    check(); loadPrice();
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") check(); });
+  }
+  NATIVE.pro = {
+    on: !!IAP,
+    has: () => pro, price: () => price, pending: () => pending,
+    async buy() {
+      try { await IAP.purchaseProduct({ productIdentifier: PRO_ID, productType: "inapp", quantity: 1 }); }
+      catch (e) { if (/PENDING/.test(String(e && (e.code || e.message)))) { pending = true; redraw(); } else if (!/ALREADY_OWNED/.test(String(e && (e.code || e.message)))) throw e; }
+      await check();
+    },
+    async restore() { try { await IAP.restorePurchases(); } catch (e) {} await check(); return pro; }
+  };
+
   // ---------- Račun i sinhronizacija (Firebase, samo Google Play aplikacija) ----------
   // Podaci: users/{uid} = postavke, users/{uid}/tx/{id} = jedan trošak.
   // Spajanje je trosmjerno: "baza" je stanje zadnje uspješne sinhronizacije (localStorage "budzet_sync"),
@@ -43,7 +84,7 @@
     async function batch(ops) { for (let i = 0; i < ops.length; i += 400) await FS.writeBatch({ operations: ops.slice(i, i + 400) }); }
 
     async function sync() {
-      if (!user || !window.APP) return;
+      if (!user || !window.APP || !pro) return; // sinhronizacija je dio Redline Pro
       if (busy) { again = true; return; }
       busy = true; err = "";
       try {

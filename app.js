@@ -297,12 +297,24 @@ function setV() {
 const ACC = () => window.NATIVE && NATIVE.account;
 function accV() {
   const a = ACC(); if (!a) return "";
-  const u = a.user();
+  const u = a.user(), P = NATIVE.pro;
+  if (P && P.on && !P.has()) return proV(u);
   if (!u) return '<div class="lab">' + T("accSec") + '</div><p class="sm">' + T("accWhy") + '</p><button class="pb" onclick="accGoogle()">' + T("accGoogle") + '</button><button class="sb" onclick="openMail()">' + T("accEmail") + "</button>" + (sh.err ? '<p class="sm" style="color:var(--red)">' + esc(sh.err) + "</p>" : "");
   const t = a.last() ? new Intl.DateTimeFormat(NLOC, { hour: "2-digit", minute: "2-digit" }).format(new Date(a.last())) : "";
   return '<div class="lab">' + T("accSec") + '</div><p class="sm">' + T("accIn", { e: esc(u.email || u.displayName || "") }) + "<br>" + (a.busy() ? T("accSyncing") : a.err() ? '<span style="color:var(--red)">' + T("accSyncErr") + "</span>" : t ? T("accSynced", { t: t }) : "") + "</p>" +
     '<div class="two"><button class="sb" onclick="accSync()">' + T("accSyncNow") + '</button><button class="sb" onclick="accOut(this)">' + T("accOut") + '</button></div><button class="sb red" onclick="accDel(this)">' + T("accDel") + '</button><p class="sm mu">' + T("accDelHint") + "</p>" + (sh.err ? '<p class="sm" style="color:var(--red)">' + esc(sh.err) + "</p>" : "");
 }
+// Redline Pro: ponuda kad nije kupljen. Prijavljen korisnik bez Pro (npr. nakon povrata novca) i dalje se može odjaviti i obrisati račun.
+function proV(u) {
+  const P = NATIVE.pro, pr = P.price(), er = sh.err ? '<p class="sm" style="color:var(--red)">' + esc(sh.err) + "</p>" : "";
+  return '<div class="lab">Redline Pro</div><p class="sm">' + T("proWhy") + '</p><p class="sm mu">' + T("proOnce") + "</p>" +
+    (P.pending() ? '<p class="sm">' + T("proPending") + "</p>" : '<button class="pb" onclick="proBuy()">' + (pr ? T("proBuy", { p: esc(pr) }) : T("proBuyNp")) + "</button>") +
+    '<button class="sb" onclick="proRestore()">' + T("proRestore") + "</button>" + er +
+    (u ? '<p class="sm">' + T("accIn", { e: esc(u.email || u.displayName || "") }) + '</p><div class="two"><button class="sb" onclick="accOut(this)">' + T("accOut") + '</button><button class="sb red" onclick="accDel(this)">' + T("accDel") + "</button></div>" : "");
+}
+const proErr = e => { const m = String(e && (e.code || e.message) || e); return /CANCEL/i.test(m) ? "" : /NETWORK|SERVICE|UNAVAILABLE|TIMEOUT/i.test(m) ? T("errNet") : T("proErr"); };
+async function proBuy() { try { sh.err = ""; await NATIVE.pro.buy(); openSet(); } catch (e) { sh.err = proErr(e); drawSh(); } }
+async function proRestore() { sh.err = ""; const ok = await NATIVE.pro.restore(); if (!ok) sh.err = T("proNone"); drawSh(); }
 const authErr = e => { const m = String(e && (e.code || e.message) || e); return /wrong-password|invalid-credential|user-not-found|INVALID_LOGIN/i.test(m) ? T("errLogin") : /email-already/i.test(m) ? T("errExists") : /weak-password/i.test(m) ? T("errWeak") : /invalid-email/i.test(m) ? T("errMail") : /recent-login|requires-recent/i.test(m) ? T("errRecent") : /network/i.test(m) ? T("errNet") : /cancel/i.test(m) ? "" : T("errAuth"); };
 async function accGoogle() { try { sh.err = ""; await ACC().google(); await ACC().sync(); openSet(); } catch (e) { sh.err = authErr(e); drawSh(); } }
 function accSync() { ACC().sync(); drawSh(); }
