@@ -2,7 +2,7 @@
   "name": "kucni-budzet-android",
   "private": true,
   "version": "1.2.0",
-  "description": "Android (Google Play) verzija aplikacije Kućni budžet, napravljena Capacitorom iz web koda u roditeljskom folderu.",
+  "description": "Android (Google Play) verzija aplikacije Redline (kućni budžet), napravljena Capacitorom iz web koda u roditeljskom folderu.",
   "scripts": {
     "web": "node scripts/copy-web.js",
     "sync": "node scripts/copy-web.js && cap sync android"

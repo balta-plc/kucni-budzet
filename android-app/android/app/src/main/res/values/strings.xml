@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Kućni budžet</string>
-    <string name="title_activity_main">Kućni budžet</string>
+    <string name="app_name">Redline</string>
+    <string name="title_activity_main">Redline</string>
     <string name="package_name">io.github.baltaplc.budzet</string>
     <string name="custom_url_scheme">io.github.baltaplc.budzet</string>
     <string name="widget_desc">How much of this month\'s budget is left</string>

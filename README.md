@@ -1,4 +1,4 @@
-# Kućni budžet
+# Redline: kućni budžet
 
 Kućni budžet za telefon i računar: troškovi po kategorijama, mjesečni limiti, statistika i uvoz izvoda iz banke.
 

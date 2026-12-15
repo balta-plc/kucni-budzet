@@ -7,7 +7,7 @@ Politika privatnosti (URL): `https://TVOJE-IME.github.io/kucni-budzet/privacy.ht
 ---
 
 ## English (en-US / en-GB)
-**Name:** Budget: statement import
+**Name:** Redline – Household Budget
 **Short:** Household budget with bank statement import. No ads, data stays on phone.
 
 **Full:**
@@ -26,7 +26,7 @@ Import the statement from your bank (PDF from online banking, CSV, CAMT.053 or M
 ---
 
 ## Deutsch (de-DE)
-**Name:** Haushaltsbuch: Kontoauszug
+**Name:** Redline – Haushaltsbuch
 **Short:** Haushaltsbuch mit Kontoauszug-Import. Ohne Werbung, Daten bleiben am Handy.
 
 **Full:**
@@ -45,7 +45,7 @@ Importiere deinen Kontoauszug (PDF aus dem Online-Banking, CSV, CAMT.053 oder MT
 ---
 
 ## Slovenščina (sl)
-**Name:** Proračun: uvoz izpiska
+**Name:** Redline – Družinski proračun
 **Short:** Proračun z uvozom bančnega izpiska. Brez oglasov, podatki ostanejo pri tebi.
 
 **Full:**
@@ -64,7 +64,7 @@ Uvozi izpisek iz banke (PDF iz spletne banke, CSV, CAMT.053 ali MT940) in aplika
 ---
 
 ## Hrvatski (hr)
-**Name:** Kućni budžet: uvoz izvoda
+**Name:** Redline – Kućni budžet
 **Short:** Kućni budžet s uvozom bankovnog izvoda. Bez oglasa, podaci ostaju na mobitelu.
 
 **Full:**
@@ -83,13 +83,13 @@ Uvezi izvod iz banke (PDF iz internetskog bankarstva, CSV, CAMT.053 ili MT940) i
 ---
 
 ## Bosanski (bs) — Google Play nema bosanski; koristi se za web i hr/sr listing po potrebi
-**Name:** Kućni budžet: uvoz izvoda
+**Name:** Redline – Kućni budžet
 **Short:** Kućni budžet s uvozom izvoda iz banke. Bez reklama, podaci ostaju na telefonu.
 
 ---
 
 ## Italiano (it-IT)
-**Name:** Bilancio: estratto conto
+**Name:** Redline – Bilancio di casa
 **Short:** Budget di casa con import dell'estratto conto. Senza pubblicità.
 
 **Full:**

@@ -1,6 +1,6 @@
 {
   "appId": "io.github.baltaplc.budzet",
-  "appName": "Kućni budžet",
+  "appName": "Redline",
   "webDir": "www",
   "android": {
     "allowMixedContent": false,

@@ -1,7 +1,7 @@
 {
   "id": "./",
-  "name": "Kućni budžet",
-  "short_name": "Budžet",
+  "name": "Redline",
+  "short_name": "Redline",
   "description": "Household budget: expenses, monthly limits, statistics and bank statement import (PDF, CSV, CAMT.053, MT940). No ads, data stays on your device.",
   "lang": "bs",
   "start_url": "./",

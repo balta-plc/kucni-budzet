@@ -1,4 +1,4 @@
-// Kućni budžet: glavni kod. Sve radi u browseru; podaci ostaju na uređaju (localStorage).
+// Redline (kućni budžet): glavni kod. Sve radi u browseru; podaci ostaju na uređaju (localStorage).
 
 // Link za donacije (samo web verzija). Npr. "https://paypal.me/tvojeime" ili "https://ko-fi.com/tvojeime".
 // Prazno = dugme se ne prikazuje. U Google Play verziji se nikad ne prikazuje (pravila Playa).

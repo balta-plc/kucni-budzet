@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Kućni budžet</string>
-    <string name="title_activity_main">Kućni budžet</string>
+    <string name="app_name">Redline</string>
+    <string name="title_activity_main">Redline</string>
     <string name="widget_desc">Koliko je ostalo od proračuna ovog mjeseca</string>
     <string name="widget_empty">Otvori aplikaciju jednom da se prikaže proračun.</string>
 </resources>

@@ -1,7 +1,7 @@
 // Prevodi. Novi jezik: kopiraj blok "en", prevedi vrijednosti i dodaj jezik u LANGS i LOC u app.js.
 const I18N = {
 en: {
- appName: "Household budget", nav: "Main navigation", navHome: "Overview", navTx: "Expenses", navStats: "Statistics", navSet: "Settings",
+ appName: "Redline", nav: "Main navigation", navHome: "Overview", navTx: "Expenses", navStats: "Statistics", navSet: "Settings",
  newTx: "New expense", editTx: "Edit expense", back: "Back", prevM: "Previous month", nextM: "Next month", of: "of",
  edit: "Edit", del: "Delete", sure: "Sure?", sureAgain: "Sure? Tap again",
  catOver: "{c}: over the limit.", catNear: "{c}: {p}\u00a0% of the limit.",
@@ -37,7 +37,7 @@ en: {
  c_hrana: "Groceries", c_rezije: "Bills", c_gorivo: "Fuel", c_auto: "Car", c_izlasci: "Going out", c_zdravlje: "Health", c_odjeca: "Clothing", c_ostalo: "Other", c_kupovina: "Shopping", c_pretplate: "Subscriptions"
 },
 bs: {
- appName: "Kućni budžet", nav: "Glavna navigacija", navHome: "Pregled", navTx: "Troškovi", navStats: "Statistika", navSet: "Postavke",
+ appName: "Redline", nav: "Glavna navigacija", navHome: "Pregled", navTx: "Troškovi", navStats: "Statistika", navSet: "Postavke",
  newTx: "Novi trošak", editTx: "Uredi trošak", back: "Nazad", prevM: "Prethodni mjesec", nextM: "Sljedeći mjesec", of: "od",
  edit: "Uredi", del: "Obriši", sure: "Sigurno?", sureAgain: "Sigurno? Tapni opet",
  catOver: "{c}: preko limita.", catNear: "{c}: {p}\u00a0% limita.",
@@ -73,7 +73,7 @@ bs: {
  c_hrana: "Hrana", c_rezije: "Režije", c_gorivo: "Gorivo", c_auto: "Auto", c_izlasci: "Izlasci", c_zdravlje: "Zdravlje", c_odjeca: "Odjeća", c_ostalo: "Ostalo", c_kupovina: "Kupovina", c_pretplate: "Pretplate"
 },
 hr: {
- appName: "Kućni budžet", nav: "Glavna navigacija", navHome: "Pregled", navTx: "Troškovi", navStats: "Statistika", navSet: "Postavke",
+ appName: "Redline", nav: "Glavna navigacija", navHome: "Pregled", navTx: "Troškovi", navStats: "Statistika", navSet: "Postavke",
  newTx: "Novi trošak", editTx: "Uredi trošak", back: "Natrag", prevM: "Prethodni mjesec", nextM: "Sljedeći mjesec", of: "od",
  edit: "Uredi", del: "Obriši", sure: "Sigurno?", sureAgain: "Sigurno? Dodirni opet",
  catOver: "{c}: preko limita.", catNear: "{c}: {p}\u00a0% limita.",
@@ -109,7 +109,7 @@ hr: {
  c_hrana: "Hrana", c_rezije: "Režije", c_gorivo: "Gorivo", c_auto: "Auto", c_izlasci: "Izlasci", c_zdravlje: "Zdravlje", c_odjeca: "Odjeća", c_ostalo: "Ostalo", c_kupovina: "Kupovina", c_pretplate: "Pretplate"
 },
 sl: {
- appName: "Družinski proračun", nav: "Glavna navigacija", navHome: "Pregled", navTx: "Stroški", navStats: "Statistika", navSet: "Nastavitve",
+ appName: "Redline", nav: "Glavna navigacija", navHome: "Pregled", navTx: "Stroški", navStats: "Statistika", navSet: "Nastavitve",
  newTx: "Nov strošek", editTx: "Uredi strošek", back: "Nazaj", prevM: "Prejšnji mesec", nextM: "Naslednji mesec", of: "od",
  edit: "Uredi", del: "Izbriši", sure: "Res?", sureAgain: "Res? Tapni še enkrat",
  catOver: "{c}: čez limit.", catNear: "{c}: {p}\u00a0% limita.",
@@ -145,7 +145,7 @@ sl: {
  c_hrana: "Hrana", c_rezije: "Položnice", c_gorivo: "Gorivo", c_auto: "Avto", c_izlasci: "Zabava", c_zdravlje: "Zdravje", c_odjeca: "Oblačila", c_ostalo: "Ostalo", c_kupovina: "Nakupi", c_pretplate: "Naročnine"
 },
 de: {
- appName: "Haushaltsbuch", nav: "Hauptnavigation", navHome: "Übersicht", navTx: "Ausgaben", navStats: "Statistik", navSet: "Optionen",
+ appName: "Redline", nav: "Hauptnavigation", navHome: "Übersicht", navTx: "Ausgaben", navStats: "Statistik", navSet: "Optionen",
  newTx: "Neue Ausgabe", editTx: "Ausgabe bearbeiten", back: "Zurück", prevM: "Vorheriger Monat", nextM: "Nächster Monat", of: "von",
  edit: "Bearbeiten", del: "Löschen", sure: "Sicher?", sureAgain: "Sicher? Nochmal tippen",
  catOver: "{c}: über dem Limit.", catNear: "{c}: {p}\u00a0% des Limits.",
@@ -181,7 +181,7 @@ de: {
  c_hrana: "Lebensmittel", c_rezije: "Wohnen & Energie", c_gorivo: "Tanken", c_auto: "Auto", c_izlasci: "Ausgehen", c_zdravlje: "Gesundheit", c_odjeca: "Kleidung", c_ostalo: "Sonstiges", c_kupovina: "Einkäufe", c_pretplate: "Abos"
 },
 it: {
- appName: "Bilancio di casa", nav: "Navigazione principale", navHome: "Panoramica", navTx: "Spese", navStats: "Statistiche", navSet: "Opzioni",
+ appName: "Redline", nav: "Navigazione principale", navHome: "Panoramica", navTx: "Spese", navStats: "Statistiche", navSet: "Opzioni",
  newTx: "Nuova spesa", editTx: "Modifica spesa", back: "Indietro", prevM: "Mese precedente", nextM: "Mese successivo", of: "su",
  edit: "Modifica", del: "Elimina", sure: "Sicuro?", sureAgain: "Sicuro? Tocca di nuovo",
  catOver: "{c}: oltre il limite.", catNear: "{c}: {p}\u00a0% del limite.",
